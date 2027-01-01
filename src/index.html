@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Local, private, offline AI video and image upscaler powered by WebGPU and WebSR v0.2.0.">
+  <meta name="theme-color" content="#5145cd">
+  <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+  <title>Free AI Video &amp; Image Upscaler — Local Max GPU</title>
+</head>
+<body x-data="{}" :class="{ 'app-active': $store.app && !['init', 'unsupported'].includes($store.app.state) }">
+
+  <!-- Sticky translucent header matching free.upscaler.video -->
+  <header class="app-header">
+    <div class="app-header-inner">
+      <a class="app-brand" href="/" aria-label="upscaler.video — home" @click.prevent="$store.app.confirmGoHome()">
+        <svg width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 0 C10 0 0 10 0 50 C0 90 10 100 50 100 C90 100 100 90 100 50 C100 10 90 0 50 0 Z" fill="#5145cd"/>
+          <g fill="#fff">
+            <rect x="26" y="26" width="48" height="48" rx="9" opacity="0.28"/>
+            <rect x="26" y="42" width="32" height="32" rx="7" opacity="0.56"/>
+            <rect x="26" y="57" width="17" height="17" rx="4.5"/>
+          </g>
+        </svg>
+        <span class="wordmark">upscaler<span class="wordmark-tld">.video</span></span>
+      </a>
+
+      <div class="header-menus">
+        <div class="gpu-badge" :title="$store.app.gpuTooltip" x-cloak>
+          <span class="gpu-badge-dot" :class="{ 'warn': $store.app.gpuBackend === 'webgl', 'err': $store.app.gpuBackend === 'none' }"></span>
+          <span x-text="$store.app.gpuBadgeText">Detecting GPU…</span>
+        </div>
+
+        <div class="help-menu" @click.outside="$store.app.helpMenuOpen = false">
+          <button type="button" class="header-icon-btn" title="Help &amp; models" aria-label="Help and models"
+                  @click="$store.app.helpMenuOpen = !$store.app.helpMenuOpen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9.5"/>
+              <path d="M9.2 9.3a2.9 2.9 0 0 1 5.65.97c0 1.93-2.9 2.9-2.9 2.9"/>
+              <line x1="12" y1="17.2" x2="12.01" y2="17.2"/>
+            </svg>
+          </button>
+          <div class="menu-panel" x-show="$store.app.helpMenuOpen" x-cloak>
+            <button type="button" @click="$store.app.openHelp('models')">Models &amp; Quality Guide</button>
+            <button type="button" @click="$store.app.openHelp('gpu')">Max GPU Performance Tips</button>
+            <button type="button" @click="$store.app.openHelp('faq')">FAQ &amp; Supported Formats</button>
+            <div class="help-menu-sep"></div>
+            <a href="https://github.com/sb2702/free-ai-video-upscaler" target="_blank" rel="noopener">Source Repo (GitHub)</a>
+            <a href="https://github.com/sb2702/websr" target="_blank" rel="noopener">WebSR SDK (GitHub)</a>
+            <div class="help-menu-sep"></div>
+            <div class="help-menu-meta">100% local · offline · MIT open source</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="px-4">
+    <!-- Landing Title -->
+    <h1 id="title" x-show="$store.app.state === 'init' || $store.app.state === 'unsupported'"
+        class="w-full text-center my-8 md:my-12 font-extrabold text-4xl md:text-6xl text-indigo-800 tracking-tight">
+      Free AI Video Upscaler
+    </h1>
+    <p id="hero-text" x-show="$store.app.state === 'init' || $store.app.state === 'unsupported'"
+       class="text-gray-700 text-base md:text-xl my-4 mx-auto max-w-[700px] text-center leading-relaxed">
+      Upscale videos or images with AI right in your browser — 100% local, private, offline, no signups, and no watermarks. Runs at full GPU speed with WebSR v0.2.0 &amp; Real-ESRGAN x4v3.
+    </p>
+
+    <!-- Unsupported Browser -->
+    <div id="unsupported-panel" x-cloak x-show="$store.app.state === 'unsupported'"
+         class="w-full max-w-[640px] mx-auto bg-gray-light rounded-3xl p-6 border border-gray-border text-center my-8">
+      <p class="text-xl md:text-2xl font-semibold mb-4">
+        Your browser does not support <span x-text="$store.app.missingComponent" class="font-mono bg-gray-200 rounded-lg py-1 px-2 text-lg"></span>.
+      </p>
+      <p class="text-gray-600">
+        Try the latest <img src="/img/chrome.svg" alt="Chrome" class="inline w-6 h-6 align-middle"> Chrome or
+        <img src="/img/edge.svg" alt="Edge" class="inline w-6 h-6 align-middle"> Edge for full WebGPU + hardware encoding.
+      </p>
+    </div>
+
+    <!-- Unsupported Format -->
+    <div id="unsupported-format-panel" x-cloak x-show="$store.app.state === 'unsupported_format'"
+         class="w-full max-w-[640px] mx-auto bg-gray-light rounded-3xl min-h-[340px] p-6 border border-gray-border flex flex-col justify-center items-center gap-5 text-center">
+      <span class="px-3 py-1 rounded-md text-white text-sm font-mono font-bold" style="background:#5145cd;" x-text="$store.app.unsupportedFormatExt || 'FILE'"></span>
+      <h2 class="text-2xl font-bold text-gray-900">Couldn't decode this file</h2>
+      <p class="text-gray-600 max-w-md" x-text="$store.app.unsupportedFormatMsg"></p>
+      <button type="button" class="btn btn-primary" @click="$store.app.resetToHome()">Choose another file</button>
+    </div>
+
+    <!-- Init Dropzone -->
+    <div id="file-load-panel"
+         class="w-full max-w-[640px] mx-auto bg-gray-light rounded-3xl min-h-[300px] md:h-[340px] p-6 border border-gray-border flex flex-col items-center justify-center relative mt-6"
+         :class="{ 'is-dragging': $store.app.isDragging }"
+         x-show="$store.app.state === 'init'"
+         @dragover.prevent="$store.app.isDragging = true"
+         @dragleave.prevent="$store.app.isDragging = false"
+         @drop.prevent="$store.app.handleDrop($event)">
+      <p class="w-full text-xl md:text-2xl font-medium text-center mb-8 text-gray-900">
+        Choose a video or image to upscale
+      </p>
+      <button type="button" id="input-button" class="btn btn-primary text-base px-6 py-3 mb-7"
+              @click="$store.app.chooseSingleFile()">
+        Choose a video or image file
+      </button>
+      <button type="button" class="batch-entry" @click="$store.app.openBatch()">
+        Upload multiple files
+      </button>
+      <p class="text-xs text-gray-500 mt-5 text-center">
+        MP4, MOV (ProRes), WebM, MKV, AVI, TS/MTS · PNG, JPG, WebP · Drag &amp; drop supported
+      </p>
+    </div>
+
+    <!-- Loading Panel -->
+    <div id="loading-panel" x-cloak
+         x-show="$store.app.state === 'file_loading' || $store.app.state === 'loading_weights'"
+         class="w-full max-w-[640px] mx-auto bg-gray-light rounded-3xl min-h-[360px] p-6 border border-gray-border flex flex-col justify-center items-center gap-4">
+      <template x-if="$store.app.imageUpscaleProgress === null">
+        <div class="flex flex-col items-center gap-3">
+          <svg width="72" height="72" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M50 0C10 0 0 10 0 50C0 90 10 100 50 100C90 100 100 90 100 50C100 10 90 0 50 0Z" fill="#5145cd"/>
+            <rect class="brand-knob-blk" x="26" y="26" width="48" height="48" rx="9" fill="#fff" fill-opacity=".28"/>
+            <rect class="brand-knob-blk" style="animation-delay:.18s" x="26" y="42" width="32" height="32" rx="7" fill="#fff" fill-opacity=".56"/>
+            <rect class="brand-knob-blk" style="animation-delay:.36s" x="26" y="57" width="17" height="17" rx="4.5" fill="#fff"/>
+          </svg>
+          <p class="text-lg font-medium text-gray-900 text-center" x-text="$store.app.loadingMessage"></p>
+          <p class="text-xs text-gray-500">Processing runs locally on your GPU</p>
+        </div>
+      </template>
+
+      <template x-if="$store.app.imageUpscaleProgress !== null">
+        <div class="w-full flex flex-col items-center gap-4">
+          <div class="relative flex items-center justify-center max-w-full">
+            <img :src="$store.app.imagePreviewUrl" alt="Source preview" class="max-w-full max-h-[280px] rounded-lg opacity-50 object-contain">
+            <svg class="inline-spinner absolute text-acc" width="52" height="52" viewBox="0 0 20 20">
+              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="40 12"/>
+            </svg>
+          </div>
+          <div class="w-full max-w-md">
+            <div class="progress h-5">
+              <div class="progress-bar progress-bar-striped progress-bar-animated"
+                   :style="`width: ${$store.app.imageUpscaleProgress}%`"></div>
+            </div>
+            <p class="text-center font-bold text-acc mt-2 text-sm">
+              Upscaling image… <span x-text="Math.round($store.app.imageUpscaleProgress)"></span>%
+              <span class="text-gray-500 font-normal" x-show="$store.app.imageTileLabel" x-text="'· ' + $store.app.imageTileLabel"></span>
+            </p>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- Error Panel -->
+    <div id="error-panel" x-cloak x-show="$store.app.state === 'error'"
+         class="w-full max-w-[640px] mx-auto bg-gray-light rounded-3xl min-h-[340px] p-6 border border-gray-border flex flex-col justify-center items-center gap-4 text-center">
+      <div class="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center text-2xl font-bold">!</div>
+      <h2 class="text-xl font-bold text-gray-900">Something went wrong</h2>
+      <p class="text-sm text-gray-700 font-mono bg-gray-200/70 rounded-xl px-4 py-3 max-w-full break-words" x-text="$store.app.error"></p>
+      <div class="flex gap-3 mt-2">
+        <button type="button" class="btn btn-outline-primary" x-show="$store.app.canReturnToPreview" @click="$store.app.backToPreview()">Back to preview</button>
+        <button type="button" class="btn btn-primary" @click="$store.app.resetToHome()">Start over</button>
+      </div>
+    </div>
+
+    <!-- Main Workspace Panel (Preview / Processing / Paused / Complete) -->
+    <div id="start-panel" x-cloak
+         class="w-full max-w-[780px] mx-auto bg-gray-light rounded-3xl p-4 md:p-6 border border-gray-border relative z-10"
+         :class="{ 'split-layout': $store.app.state === 'preview' }"
+         x-show="['preview', 'processing', 'paused', 'complete'].includes($store.app.state)">
+
+      <!-- LEFT COLUMN: Media Preview / Progress Preview / Dual Video Compare -->
+      <div id="panel-media">
+        <!-- Live Progress Preview Canvas -->
+        <div x-show="$store.app.state === 'processing' || $store.app.state === 'paused'" class="flex justify-center mb-3">
+          <div x-show="$store.app.livePreview" class="rounded-xl overflow-hidden bg-slate-900 shadow border border-black/10 max-w-full">
+            <canvas id="progress-preview-canvas" class="block max-w-full max-h-[340px] mx-auto"></canvas>
+          </div>
+          <div x-show="!$store.app.livePreview" class="w-full py-12 rounded-xl bg-slate-900/90 text-gray-200 text-center text-sm">
+            Live preview paused to dedicate maximum GPU bandwidth to upscaling.
+          </div>
+        </div>
+
+        <!-- Unified Patch / Full-Frame Canvas Comparison Slider (videos in preview, images in preview & complete) -->
+        <div id="patch-preview-outer"
+             x-show="$store.app.state === 'preview' || ($store.app.state === 'complete' && $store.app.isImage)">
+          <div id="patch-preview-frame" style="width: fit-content;">
+            <div id="patch-preview-compare">
+              <canvas id="patch-original"></canvas>
+              <canvas id="patch-upscaled"></canvas>
+            </div>
+
+            <span class="patch-badge patch-badge-src">
+              <span x-text="$store.app.srcWidth + '×' + $store.app.srcHeight"></span> Original
+            </span>
+            <span class="patch-badge patch-badge-out">
+              <span x-text="$store.app.targetWidth + '×' + $store.app.targetHeight"></span> Upscaled
+            </span>
+
+            <!-- Minimap (when zoomed to 1:1 patch) -->
+            <div id="patch-minimap-wrap"
+                 x-show="$store.app.patchIsPannable"
+                 title="Click or drag to inspect another area">
+              <canvas id="patch-minimap" width="116" height="65"></canvas>
+              <div id="patch-viewport-box"></div>
+            </div>
+
+            <!-- Fullscreen button -->
+            <button type="button" class="fs-icon-btn" @click="$store.app.toggleFullscreen('patch-preview-outer')"
+                    title="Fullscreen comparison" aria-label="Fullscreen comparison">
+              <img src="/img/full-screen.svg" alt="" width="16" height="16">
+            </button>
+
+            <!-- Render spinner overlay -->
+            <div id="patch-spinner" x-show="$store.app.isPreviewRendering">
+              <svg class="inline-spinner" width="38" height="38" viewBox="0 0 20 20">
+                <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-dasharray="40 12"/>
+              </svg>
+              <span x-text="$store.app.previewStatusText || 'Rendering preview…'"></span>
+            </div>
+          </div>
+
+          <!-- Preview Toolbar -->
+          <div class="preview-toolbar">
+            <div class="font-mono text-[11.5px] text-gray-500">
+              <span x-text="$store.app.previewElapsedMs ? `${$store.app.previewElapsedMs} ms` : ''"></span>
+              <span x-show="$store.app.previewTileInfo" x-text="` · ${$store.app.previewTileInfo}`"></span>
+              <span x-show="$store.app.calibrationApplied" class="text-green-700 font-semibold"> · UNet calibrated</span>
+            </div>
+            <div class="preview-toolbar-actions">
+              <button type="button" class="mini-btn" :class="{ 'active': !$store.app.patchFullFrame }"
+                      @click="$store.app.setPatchFullFrame(false)" title="Inspect real 1:1 output pixels">
+                1:1 Patch
+              </button>
+              <button type="button" class="mini-btn" :class="{ 'active': $store.app.patchFullFrame }"
+                      @click="$store.app.setPatchFullFrame(true)" title="Fit entire frame">
+                Full Frame
+              </button>
+            </div>
+          </div>
+
+          <!-- Frame Picker Strip (videos only) -->
+          <div class="frame-strip" x-show="!$store.app.isImage && $store.app.previewFrames.length > 1 && $store.app.state === 'preview'">
+            <template x-for="f in $store.app.previewFrames" :key="f.time">
+              <button type="button" class="frame-chip"
+                      :class="{ 'active': Math.abs(f.time - $store.app.selectedFrameTime) < 0.01 }"
+                      :disabled="$store.app.isPreviewRendering"
+                      @click="$store.app.selectPreviewFrame(f.time)">
+                <img :src="f.thumbnailUrl" alt="">
+                <span class="frame-chip-time" x-text="f.label"></span>
+                <span class="frame-chip-check" x-show="Math.abs(f.time - $store.app.selectedFrameTime) < 0.01">✓</span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Synced Dual-Video Comparison Player (completed videos saved to Blob) -->
+        <div id="video-compare-outer" x-show="$store.app.state === 'complete' && !$store.app.isImage && $store.app.hasVideoBlob" class="relative mx-auto">
+          <div id="video-compare" class="image-compare mx-auto">
+            <video id="original-video" muted loop playsinline preload="metadata"></video>
+            <video id="upscaled-video" muted loop playsinline preload="metadata" style="position:absolute;right:0;top:0;height:100%;width:auto;"></video>
+          </div>
+          <button type="button" class="fs-icon-btn video-play-btn" @click="$store.app.toggleVideoPlayback()" title="Play / Pause">
+            <svg x-show="!$store.app.comparePlaying" width="16" height="16" viewBox="0 0 163.861 163.861" fill="currentColor">
+              <path d="M34.857,3.613C20.084-4.861,8.107,2.081,8.107,19.106v125.637c0,17.042,11.977,23.975,26.75,15.509L144.67,97.275c14.778-8.477,14.778-22.211,0-30.686L34.857,3.613z"/>
+            </svg>
+            <svg x-show="$store.app.comparePlaying" width="16" height="16" viewBox="0 0 32 32" fill="currentColor">
+              <path d="M14 5v22a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3zm10-3h-3a3 3 0 0 0-3 3v22a3 3 0 0 0 3 3h3a3 3 0 0 0 3-3V5a3 3 0 0 0-3-3z"/>
+            </svg>
+          </button>
+          <button type="button" class="fs-icon-btn" @click="$store.app.toggleFullscreen('video-compare-outer')" title="Fullscreen video comparison">
+            <img src="/img/full-screen.svg" alt="" width="16" height="16">
+          </button>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Preview Controls -->
+      <div id="panel-controls" x-show="$store.app.state === 'preview'">
+        <div class="mb-3">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="font-semibold text-sm text-gray-900 truncate" x-text="$store.app.filename" :title="$store.app.filename"></span>
+            <button type="button" class="text-xs text-gray-500 hover:text-acc underline shrink-0" @click="$store.app.resetToHome()">Change file</button>
+          </div>
+          <p class="text-xs text-gray-600 font-mono">
+            <span x-text="$store.app.srcWidth + '×' + $store.app.srcHeight"></span>
+            →
+            <span class="font-semibold text-gray-900" x-text="$store.app.targetWidth + '×' + $store.app.targetHeight"></span>
+            <span x-show="!$store.app.isImage" x-text="' · ~' + $store.app.estimatedSize"></span>
+            <span x-show="!$store.app.isImage && $store.app.durationText" x-text="' · ' + $store.app.durationText"></span>
+          </p>
+        </div>
+
+        <!-- Primary Model & Resolution Card -->
+        <div class="output-box">
+          <!-- Model Family -->
+          <div class="output-box-row">
+            <div class="output-label-row">
+              <span class="output-label">
+                AI Model
+                <span class="tooltip-trigger" data-tooltip="Detail recreates fine texture (Real-ESRGAN / distilled UNets). Sharpen restores crisp edges fast. Restore cleans artifacts at 1×.">?</span>
+              </span>
+              <button type="button" class="text-[11.5px] font-bold text-acc hover:text-acc-hover underline bg-transparent border-0 p-0"
+                      @click="$store.app.applyMaxQualityPreset()" title="Switch to Real-ESRGAN x4v3 + max encoding quality">
+                Max Quality
+              </button>
+            </div>
+            <div class="output-seg">
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelFamily === 'detail' }"
+                      @click="$store.app.selectFamily('detail')">Detail</button>
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelFamily === 'sharpen' }"
+                      @click="$store.app.selectFamily('sharpen')">Sharpen</button>
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelFamily === 'restore' }"
+                      :disabled="$store.app.gpuBackend === 'webgl'"
+                      @click="$store.app.selectFamily('restore')">Restore</button>
+            </div>
+          </div>
+
+          <!-- Output Resolution -->
+          <div class="output-box-row">
+            <div class="output-label-row">
+              <span class="output-label">Resolution</span>
+              <span class="output-dims" x-text="$store.app.activeModelShort"></span>
+            </div>
+            <div class="output-seg">
+              <template x-for="opt in $store.app.resolutionOptions" :key="opt.value">
+                <button type="button" class="output-seg-btn"
+                        :class="{ 'active': $store.app.selectedResolution === opt.value }"
+                        :disabled="$store.app.isPreviewRendering"
+                        @click="$store.app.selectResolution(opt.value)"
+                        x-text="opt.label"></button>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Model description hint -->
+        <p class="text-[12px] text-gray-600 mb-2 px-1 leading-snug" x-text="$store.app.activeModelDescription"></p>
+
+        <!-- Heavy model informational banner -->
+        <p x-show="$store.app.modelFamily === 'detail' && $store.app.modelSize === 'xl' && !$store.app.isImage"
+           class="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 mb-2">
+          <strong>Real-ESRGAN x4v3 (Max):</strong> Runs 34-layer 64-ch inference at native 4× on your GPU (with bicubic supersampling for smaller targets). Uses maximum GPU compute!
+        </p>
+
+        <!-- Advanced Settings -->
+        <div class="mb-3">
+          <div class="flex items-center justify-between px-1">
+            <button type="button" class="model-advanced-toggle" @click="$store.app.advancedOpen = !$store.app.advancedOpen">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+              <span>Advanced settings</span>
+              <span x-text="$store.app.advancedOpen ? '▴' : '▾'"></span>
+            </button>
+            <span class="text-[11px] font-mono text-gray-500" x-text="$store.app.advancedSummary"></span>
+          </div>
+
+          <div class="output-box mt-2" x-show="$store.app.advancedOpen">
+            <!-- Quality / Model Size -->
+            <div class="output-box-row">
+              <span class="output-label">Quality / Network Size</span>
+              <div class="output-seg">
+                <template x-for="s in $store.app.availableSizes" :key="s.value">
+                  <button type="button" class="output-seg-btn"
+                          :class="{ 'active': $store.app.modelSize === s.value }"
+                          @click="$store.app.selectSize(s.value)"
+                          x-text="s.label"></button>
+                </template>
+              </div>
+            </div>
+
+            <!-- Sharpen Style -->
+            <div class="output-box-row" x-show="$store.app.modelFamily === 'sharpen' && $store.app.gpuBackend === 'webgpu'">
+              <span class="output-label">Sharpen Weights</span>
+              <div class="output-seg">
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.sharpenStyle === 'websr' }" @click="$store.app.selectStyle('websr')">WebSR</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.sharpenStyle === 'rl' }" @click="$store.app.selectStyle('rl')">Real-Life</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.sharpenStyle === 'an' }" @click="$store.app.selectStyle('an')">Anime</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.sharpenStyle === '3d' }" @click="$store.app.selectStyle('3d')">3D</button>
+              </div>
+            </div>
+
+            <!-- GPU Compute Precision -->
+            <div class="output-box-row" x-show="$store.app.gpuBackend === 'webgpu' && $store.app.modelFamily === 'detail'">
+              <span class="output-label">
+                Compute Precision
+                <span class="tooltip-trigger" data-tooltip="Auto (f16) delivers maximum GPU speed on RTX cards (~2× faster). Float32 uses full 32-bit math for zero rounding drift.">?</span>
+              </span>
+              <div class="output-seg">
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.precision === 'auto' }" @click="$store.app.selectPrecision('auto')">Auto (f16 Fast)</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.precision === 'f32' }" @click="$store.app.selectPrecision('f32')">Float32 (Max)</button>
+              </div>
+            </div>
+
+            <!-- 2-Pass AI 4x -->
+            <div class="output-box-row" x-show="$store.app.canUseTwoPass">
+              <label class="toggle-switch">
+                <input type="checkbox" x-model="$store.app.twoPass4x" @change="$store.app.requestPreviewRender()">
+                <span><strong>True 2-Pass AI 4×</strong> (runs 2× network twice instead of bicubic stretch)</span>
+              </label>
+            </div>
+
+            <!-- Video Codec -->
+            <div class="output-box-row" x-show="!$store.app.isImage && $store.app.availableCodecs.length > 0">
+              <span class="output-label">Video Codec</span>
+              <div class="output-seg">
+                <template x-for="c in $store.app.availableCodecs" :key="c">
+                  <button type="button" class="output-seg-btn"
+                          :class="{ 'active': $store.app.outputCodec === c }"
+                          @click="$store.app.pickCodec(c)"
+                          x-text="$store.app.codecLabel(c)"></button>
+                </template>
+              </div>
+            </div>
+
+            <!-- Container Format -->
+            <div class="output-box-row" x-show="!$store.app.isImage">
+              <span class="output-label">File Format</span>
+              <div class="output-seg">
+                <template x-for="f in $store.app.containers" :key="f">
+                  <button type="button" class="output-seg-btn"
+                          :class="{ 'active': $store.app.outputContainer === f }"
+                          :disabled="!!$store.app.containerBlock(f)"
+                          :title="$store.app.containerBlockTitle(f)"
+                          @click="$store.app.outputContainer = f"
+                          x-text="f.toUpperCase()"></button>
+                </template>
+              </div>
+            </div>
+
+            <!-- Encoding Quality -->
+            <div class="output-box-row" x-show="!$store.app.isImage">
+              <span class="output-label">Encoding Bitrate Quality</span>
+              <div class="output-seg">
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'standard' }" @click="$store.app.encodingQuality = 'standard'">Standard</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'high' }" @click="$store.app.encodingQuality = 'high'">High</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'max' }" @click="$store.app.encodingQuality = 'max'">Max</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'studio' }" @click="$store.app.encodingQuality = 'studio'">Studio</button>
+              </div>
+            </div>
+
+            <!-- Direct Disk Streaming Toggle -->
+            <div class="output-box-row" x-show="!$store.app.isImage && $store.app.hasSavePicker">
+              <label class="toggle-switch">
+                <input type="checkbox" x-model="$store.app.saveToDisk">
+                <span>Save straight to disk (best for large/long videos)</span>
+              </label>
+            </div>
+
+            <!-- Image Output Format -->
+            <div class="output-box-row" x-show="$store.app.isImage">
+              <span class="output-label">Image Format</span>
+              <div class="output-seg">
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.imageFormat === 'png' }" @click="$store.app.imageFormat = 'png'">PNG (Lossless)</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.imageFormat === 'jpeg' }" @click="$store.app.imageFormat = 'jpeg'">JPEG 95%</button>
+                <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.imageFormat === 'webp' }" @click="$store.app.imageFormat = 'webp'">WebP 95%</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Audio drop warning -->
+        <p x-show="!$store.app.isImage && $store.app.audioWillDrop()"
+           class="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 mb-3">
+          ⚠️ Output format cannot copy this video's audio codec — audio will be omitted. Try MKV or MP4.
+        </p>
+
+        <!-- Primary Action Button -->
+        <div class="flex flex-col gap-2">
+          <button type="button" class="btn btn-primary w-full py-3 text-base"
+                  x-show="!$store.app.isImage"
+                  :disabled="$store.app.isPreviewRendering"
+                  @click="$store.app.startVideoUpscale()">
+            <img :src="$store.app.shouldStreamToDisk ? '/img/folder.svg' : '/img/play.svg'" alt="" width="13" height="13" style="filter:brightness(0) invert(1);">
+            <span x-text="$store.app.shouldStreamToDisk ? 'Choose output &amp; start upscaling' : 'Start upscaling'"></span>
+          </button>
+
+          <button type="button" class="btn btn-primary w-full py-3 text-base"
+                  x-show="$store.app.isImage"
+                  :disabled="$store.app.isPreviewRendering"
+                  @click="$store.app.startImageUpscale()">
+            <img src="/img/download-icon.svg" alt="" width="16" height="16">
+            <span>Upscale &amp; download image</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PROCESSING / PAUSED VIEW -->
+      <div id="info" x-show="$store.app.state === 'processing' || $store.app.state === 'paused'" class="mt-2">
+        <p class="text-center text-lg font-semibold text-gray-900 mb-2">
+          <span x-show="$store.app.state === 'processing'" x-text="$store.app.etaDisplay"></span>
+          <span x-show="$store.app.state === 'paused'" class="text-amber-700">Paused — <span x-text="Math.floor($store.app.progress)"></span>% complete</span>
+        </p>
+
+        <div class="progress h-4 max-w-xl mx-auto">
+          <div class="progress-bar progress-bar-striped progress-bar-animated"
+               :class="{ 'paused': $store.app.state === 'paused' }"
+               :style="`width: ${$store.app.progress}%`"></div>
+        </div>
+
+        <p class="text-center text-xs text-gray-600 mt-2">
+          <span class="font-mono font-semibold" x-text="Math.floor($store.app.progress) + '%'"></span>
+          <span x-show="$store.app.frameCount > 0" x-text="` · Frame ${$store.app.frameCount}${$store.app.totalFrames ? '/' + $store.app.totalFrames : ''}`"></span>
+          · Keep this tab open
+        </p>
+
+        <!-- GPU Telemetry Strip -->
+        <div class="telemetry-grid">
+          <span class="telemetry-pill" x-text="`${$store.app.fps.toFixed(1)} fps`"></span>
+          <span class="telemetry-pill hw" x-show="$store.app.hwEncode !== null" x-text="$store.app.hwEncode ? 'NVENC / HW Encode' : 'SW Encode'"></span>
+          <span class="telemetry-pill hw" x-show="$store.app.hwDecode === true">HW Decode</span>
+          <span class="telemetry-pill" x-show="$store.app.tileInfo" x-text="$store.app.tileInfo"></span>
+          <span class="telemetry-pill" x-text="$store.app.activePrecision.toUpperCase()"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 mt-5">
+          <label class="toggle-switch">
+            <input type="checkbox" x-model="$store.app.livePreview" @change="$store.app.syncLivePreview()">
+            <span>Live preview</span>
+          </label>
+          <button type="button" class="btn" :class="$store.app.state === 'paused' ? 'btn-primary' : 'btn-outline-primary'"
+                  @click="$store.app.togglePause()">
+            <span x-text="$store.app.state === 'paused' ? 'Resume' : 'Pause'"></span>
+          </button>
+          <button type="button" class="btn btn-danger-outline" @click="$store.app.cancelProcessing()">Cancel</button>
+        </div>
+      </div>
+
+      <!-- COMPLETE VIEW -->
+      <div id="download-link" x-show="$store.app.state === 'complete'" class="flex flex-col items-center mt-4 text-center">
+        <p class="flex items-center justify-center gap-2 font-semibold text-gray-900 mb-2">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.7 2.7L16 9.8"/>
+          </svg>
+          <span>Ready</span>
+          <span class="font-normal text-gray-500 font-mono text-sm" x-text="$store.app.completeSummary"></span>
+        </p>
+
+        <p x-show="$store.app.savedToDiskDone" class="text-sm text-gray-700 mb-3">
+          Saved directly to disk as <span class="font-mono bg-gray-200 px-2 py-0.5 rounded" x-text="$store.app.downloadName"></span>
+        </p>
+        <p x-show="$store.app.audioNotice" class="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 mb-3 max-w-lg">
+          ⚠️ The upscaled video has no audio because this format/browser could not pass through the source audio track.
+        </p>
+        <p x-show="$store.app.decodeTailAt" class="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 mb-3 max-w-lg"
+           x-text="`⚠️ Tail of file couldn't be read; output ended at ${$store.app.decodeTailAt}.`"></p>
+
+        <div class="flex flex-wrap justify-center gap-3 mt-2">
+          <button type="button" class="btn btn-outline-primary" @click="$store.app.requestUpscaleAnother()">
+            <img src="/img/refresh.svg" alt="" width="18" height="18">
+            <span>Upscale another</span>
+          </button>
+          <button type="button" class="btn btn-primary min-w-[200px]" x-show="$store.app.downloadUrl" @click="$store.app.triggerDownload()">
+            <img src="/img/download-icon.svg" alt="" width="18" height="18">
+            <span>Download</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BATCH QUEUE PANEL -->
+    <div id="batch-panel" x-cloak x-show="$store.app.state === 'batch'"
+         @dragover.prevent="$store.batch.isDragging = true"
+         @dragleave.prevent="$store.batch.isDragging = false"
+         @drop.prevent="$store.batch.handleDrop($event)">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-extrabold text-gray-900 m-0">Batch upscale</h2>
+          <p class="text-sm text-gray-500 mt-1">Queue multiple videos or images — processed sequentially on your GPU.</p>
+        </div>
+        <button type="button" class="text-sm text-gray-500 hover:text-acc underline bg-transparent border-0"
+                x-show="!$store.batch.running" @click="$store.app.resetToHome()">Back</button>
+      </div>
+
+      <div class="mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs" x-show="$store.batch.running">
+        Keep this tab open until every file is finished.
+      </div>
+
+      <button type="button" class="batch-drop" :class="{ 'is-dragging': $store.batch.isDragging }"
+              x-show="!$store.batch.running && !$store.batch.finished"
+              @click="$store.batch.chooseFiles()">
+        <span>+ Add videos or images</span>
+        <span class="text-xs font-normal text-gray-500">MP4, MOV, WebM, MKV, AVI, TS · PNG, JPG, WebP</span>
+      </button>
+
+      <ul class="batch-list">
+        <template x-for="item in $store.batch.items" :key="item.id">
+          <li class="batch-row">
+            <div class="batch-thumb">
+              <img x-show="item.thumbnailUrl" :src="item.thumbnailUrl" alt="">
+            </div>
+            <div class="min-w-0">
+              <div class="font-semibold text-sm text-gray-900 truncate" x-text="item.name"></div>
+              <div class="text-xs text-gray-500 font-mono" x-text="item.meta"></div>
+              <div class="batch-bar" x-show="item.status === 'processing'">
+                <div :style="`width: ${item.progress}%`"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs whitespace-nowrap">
+              <span x-show="item.status === 'reading'" class="text-gray-500">Reading…</span>
+              <span x-show="item.status === 'ready'" class="text-gray-600">Ready</span>
+              <span x-show="item.status === 'queued'" class="text-gray-500">Waiting</span>
+              <span x-show="item.status === 'processing'" class="font-mono text-acc font-bold" x-text="`${Math.floor(item.progress)}%`"></span>
+              <span x-show="item.status === 'done'" class="text-green-700 font-semibold font-mono" x-text="item.outputSizeText"></span>
+              <button type="button" class="px-2.5 py-1 rounded-lg border border-acc text-acc font-bold bg-white"
+                      x-show="item.status === 'done'" @click="$store.batch.downloadItem(item.id)">Download</button>
+              <span x-show="item.status === 'failed'" class="text-red-700 font-semibold" :title="item.error">Failed</span>
+              <button type="button" class="text-gray-400 hover:text-gray-700 text-lg leading-none bg-transparent border-0 px-1"
+                      x-show="!$store.batch.running && !$store.batch.finished"
+                      @click="$store.batch.removeItem(item.id)">&times;</button>
+            </div>
+          </li>
+        </template>
+      </ul>
+
+      <!-- Shared Batch Settings -->
+      <div class="output-box mt-4" x-show="!$store.batch.running && !$store.batch.finished && $store.batch.items.length > 0">
+        <div class="output-box-row">
+          <span class="output-label">AI Model</span>
+          <div class="output-seg">
+            <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelFamily === 'detail' }" @click="$store.app.selectFamily('detail', true)">Detail</button>
+            <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelFamily === 'sharpen' }" @click="$store.app.selectFamily('sharpen', true)">Sharpen</button>
+            <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelFamily === 'restore' }" @click="$store.app.selectFamily('restore', true)">Restore</button>
+          </div>
+        </div>
+        <div class="output-box-row">
+          <span class="output-label">Quality / Size</span>
+          <div class="output-seg">
+            <template x-for="s in $store.app.availableSizes" :key="s.value">
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.modelSize === s.value }"
+                      @click="$store.app.selectSize(s.value, true)" x-text="s.label"></button>
+            </template>
+          </div>
+        </div>
+        <div class="output-box-row">
+          <span class="output-label">Scale &amp; Video Bitrate Quality</span>
+          <div class="flex flex-wrap gap-2 w-full">
+            <div class="output-seg flex-1">
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.batch.scale === '2x' }" @click="$store.batch.scale = '2x'">2× Upscale</button>
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.batch.scale === '4x' }" @click="$store.batch.scale = '4x'">4× Upscale</button>
+            </div>
+            <div class="output-seg flex-1">
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'high' }" @click="$store.app.encodingQuality = 'high'">High</button>
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'max' }" @click="$store.app.encodingQuality = 'max'">Max</button>
+              <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.encodingQuality === 'studio' }" @click="$store.app.encodingQuality = 'studio'">Studio</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 mt-5" x-show="$store.batch.items.length > 0">
+        <span class="text-sm font-semibold text-gray-700"
+              x-show="$store.batch.running || $store.batch.finished"
+              x-text="`${$store.batch.doneCount} of ${$store.batch.items.length} done`"></span>
+        <span x-show="!$store.batch.running && !$store.batch.finished"></span>
+
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-danger-outline" x-show="$store.batch.running" @click="$store.batch.cancel()">Cancel</button>
+          <button type="button" class="btn btn-primary"
+                  x-show="!$store.batch.running && !$store.batch.finished"
+                  :disabled="$store.batch.readyCount === 0"
+                  @click="$store.batch.start()"
+                  x-text="`Upscale ${$store.batch.readyCount} file${$store.batch.readyCount === 1 ? '' : 's'}`"></button>
+          <button type="button" class="btn btn-outline-primary" x-show="$store.batch.finished" @click="$store.app.resetToHome()">Upscale another</button>
+          <button type="button" class="btn btn-primary" x-show="$store.batch.finished && $store.batch.doneCount > 1" @click="$store.batch.downloadAll()">Download all</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Unsaved Result Guard Modal -->
+  <div class="modal-backdrop" x-cloak x-show="$store.app.leaveModalOpen" @click.self="$store.app.leaveModalOpen = false">
+    <div class="modal-card max-w-[400px] text-center">
+      <h3 class="text-lg font-bold text-gray-900 mb-1">You haven't downloaded this yet</h3>
+      <p class="text-sm text-gray-600 mb-5">If you leave now, the upscaled result in memory will be discarded.</p>
+      <div class="flex flex-col gap-2">
+        <button type="button" class="btn btn-primary w-full" @click="$store.app.leaveModalOpen = false; $store.app.triggerDownload()">Download now</button>
+        <button type="button" class="btn btn-outline-primary w-full" @click="$store.app.forceLeave()">Discard &amp; leave</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Help / Models / GPU Modal -->
+  <div class="modal-backdrop" x-cloak x-show="$store.app.helpModalTab !== null" @click.self="$store.app.helpModalTab = null">
+    <div class="modal-card">
+      <div class="flex items-center justify-between mb-4">
+        <div class="output-seg w-auto">
+          <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.helpModalTab === 'models' }" @click="$store.app.helpModalTab = 'models'">Models</button>
+          <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.helpModalTab === 'gpu' }" @click="$store.app.helpModalTab = 'gpu'">Max GPU Tips</button>
+          <button type="button" class="output-seg-btn" :class="{ 'active': $store.app.helpModalTab === 'faq' }" @click="$store.app.helpModalTab = 'faq'">FAQ</button>
+        </div>
+        <button type="button" class="text-gray-400 hover:text-gray-700 text-2xl leading-none bg-transparent border-0 px-2" @click="$store.app.helpModalTab = null">&times;</button>
+      </div>
+
+      <div x-show="$store.app.helpModalTab === 'models'" class="text-sm text-gray-700 space-y-3">
+        <h3 class="font-bold text-base text-gray-900">AI Models &amp; Quality Guide</h3>
+        <ul class="list-disc pl-5 space-y-2">
+          <li><strong>Detail · Max (<code>realesrgan/x4v3</code>)</strong>: Full 34-layer 64-channel Real-ESRGAN x4v3 SRVGGCompact network. Native 4× upscale with GPU bicubic supersampling when outputting 2×/1080p/1440p. Highest detail quality available in WebSR.</li>
+          <li><strong>Detail · Balanced (<code>websr/gan-m</code>) &amp; Fast (<code>websr/gan-s</code>)</strong>: Conditional UNets distilled from Real-ESRGAN x4v3. Automatically calibrated per video using your sampled timeline frames!</li>
+          <li><strong>Sharpen (<code>websr/cnn-xs/s/m/l</code> &amp; <code>anime4k/cnn-2x-*</code>)</strong>: Very fast crisp-edge upscalers. Includes WebSR general, Real-Life, Anime, and 3D weights.</li>
+          <li><strong>Restore (<code>anime4k/cnn-restore-s/m/l</code>)</strong>: 1× denoise/deblock/artifact cleanup without resizing.</li>
+        </ul>
+      </div>
+
+      <div x-show="$store.app.helpModalTab === 'gpu'" class="text-sm text-gray-700 space-y-3">
+        <h3 class="font-bold text-base text-gray-900">Maximizing GPU Utilization</h3>
+        <p>This build automatically configures WebGPU for maximum discrete GPU utilization:</p>
+        <ul class="list-disc pl-5 space-y-1.5">
+          <li>Requests <code>powerPreference: 'high-performance'</code> to select your dedicated NVIDIA/AMD GPU over integrated graphics.</li>
+          <li>Requests maximum <code>maxStorageBufferBindingSize</code> &amp; <code>maxBufferSize</code> with <code>tier: 3</code> (~1 GB tile budget) so frames render in 1×1 full-frame passes with minimal seam recomputation.</li>
+          <li>Enables <code>shader-f16</code> when supported for ~2× tensor/ALU throughput on RTX GPUs (override to <strong>Float32</strong> inside Advanced settings if desired).</li>
+          <li>Uses <code>hardwareAcceleration: 'prefer-hardware'</code> on both <code>VideoDecoder</code> (NVDEC) and <code>VideoEncoder</code> (NVENC) with <code>latencyMode: 'quality'</code>.</li>
+          <li><strong>Windows Tip:</strong> If the header badge ever shows Intel/AMD integrated graphics instead of your RTX 3050, open <em>Windows Settings → System → Display → Graphics</em>, select Chrome/Edge, and choose <strong>High performance</strong>.</li>
+          <li><strong>Toggle Live Preview off</strong> during long renders to devote 100% of GPU bandwidth to upscaling.</li>
+        </ul>
+        <div class="p-3 rounded-xl bg-gray-100 font-mono text-xs space-y-1">
+          <div>Adapter: <span x-text="$store.app.gpuInfo?.adapterName || 'Unknown'"></span></div>
+          <div>Backend: <span x-text="$store.app.gpuBackend"></span> · f16: <span x-text="$store.app.gpuInfo?.hasF16 ? 'Yes' : 'No'"></span></div>
+          <div>Max Storage Binding: <span x-text="$store.app.gpuInfo?.maxStorageBufferBindingSize ? Math.round($store.app.gpuInfo.maxStorageBufferBindingSize / 1048576) + ' MB' : 'N/A'"></span></div>
+          <div>Max Buffer Size: <span x-text="$store.app.gpuInfo?.maxBufferSize ? Math.round($store.app.gpuInfo.maxBufferSize / 1048576) + ' MB' : 'N/A'"></span></div>
+        </div>
+      </div>
+
+      <div x-show="$store.app.helpModalTab === 'faq'" class="text-sm text-gray-700 space-y-3">
+        <h3 class="font-bold text-base text-gray-900">FAQ &amp; Supported Formats</h3>
+        <p><strong>Are any files uploaded?</strong> Never. All weights, WASM demuxer, and fonts live locally inside <code>d:\video upscaler\dist</code>. Processing runs 100% on your GPU.</p>
+        <p><strong>Video Inputs:</strong> MP4, MOV (including ProRes where browser decodes), WebM, MKV, AVI, TS/MTS/M2TS (using local <code>web-demuxer.wasm</code> fallback).</p>
+        <p><strong>Video Outputs:</strong> H.264, H.265 (HEVC), VP9, AV1 inside MP4, MOV, MKV, or WebM with untouched audio passthrough where supported.</p>
+        <p><strong>Image Inputs / Outputs:</strong> PNG, JPG, WebP → Lossless PNG (default), JPEG 95%, or WebP 95% up to 8K.</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+

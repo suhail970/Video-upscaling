@@ -1,0 +1,43 @@
+{
+  "name": "local-free-ai-video-upscaler",
+  "version": "1.0.0",
+  "description": "Local offline-capable clone of free.upscaler.video with WebSR v0.2.0, Real-ESRGAN x4v3, calibrated UNets, and maximum GPU utilization",
+  "private": true,
+  "scripts": {
+    "fetch-weights": "node scripts/fetch-weights.mjs",
+    "verify-weights": "node scripts/fetch-weights.mjs --verify",
+    "type-check": "tsc --noEmit",
+    "build": "webpack --mode production",
+    "dev": "webpack serve --mode development",
+    "serve": "node scripts/serve.mjs --port 8080"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource/dm-mono": "^5.2.8",
+    "@fontsource/dm-sans": "^5.2.8",
+    "@websr/webgl": "0.1.0",
+    "@websr/websr": "0.2.0",
+    "alpinejs": "^3.15.0",
+    "mediabunny": "^1.66.8",
+    "web-demuxer": "4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@webgpu/types": "^0.1.68",
+    "autoprefixer": "^10.4.21",
+    "clean-webpack-plugin": "^4.0.0",
+    "copy-webpack-plugin": "^12.0.2",
+    "css-loader": "^7.1.2",
+    "html-webpack-plugin": "^5.6.3",
+    "postcss": "^8.5.6",
+    "postcss-loader": "^8.1.1",
+    "style-loader": "^4.0.0",
+    "tailwindcss": "^3.4.17",
+    "ts-loader": "^9.5.4",
+    "typescript": "^5.9.3",
+    "webpack": "^5.98.0",
+    "webpack-cli": "^6.0.1",
+    "webpack-dev-server": "^5.2.0"
+  }
+}
+
