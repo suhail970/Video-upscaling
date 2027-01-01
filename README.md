@@ -4,6 +4,17 @@ A **100% local, private, offline-capable** replica of [free.upscaler.video](http
 
 Processes videos and images directly on your GPU inside Chrome/Edge — no uploads, no signups, no watermarks, no telemetry.
 
+## 15 GB GPU (Google Colab / Kaggle T4)
+
+Want to use a **15 GB Tesla T4 / CUDA GPU** directly with the heavier **`RealESRGAN_x4plus`** (23-block RRDBNet) model, FP16 Tensor Core multi-frame batching, and `h264_nvenc`? Open the 1-click notebook:
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/suhail970/Video-upscaling/blob/main/colab_upscale_15gb.ipynb)
+
+- File: [`colab_upscale_15gb.ipynb`](./colab_upscale_15gb.ipynb)
+- Pure PyTorch 2.x (no broken `basicsr` / `torchvision` dependencies)
+- Auto-packs multiple frames onto your 15 GB VRAM with automatic OOM step-down retry and optional tiling
+- Includes an optional shareable **Gradio Web UI** cell
+
 ## Features
 
 - **Maximum Discrete GPU Utilization** (`src/utils/gpu.ts`):
@@ -56,3 +67,4 @@ If the GPU badge in the header shows integrated graphics instead of your dedicat
 - Based on [sb2702/free-ai-video-upscaler](https://github.com/sb2702/free-ai-video-upscaler) (MIT) and [sb2702/websr](https://github.com/sb2702/websr) (MIT).
 - `realesrgan/x4v3` weights originate from [xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD-3-Clause).
 - Model weights are downloaded locally via `npm run fetch-weights` and are not committed directly to this repository.
+
