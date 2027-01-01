@@ -80,43 +80,42 @@ export async function initMaxPerfWebGPU(): Promise<MaxPerfGpuResult | null> {
   const hasF16 = adapter.features.has('shader-f16');
   const requiredFeatures: GPUFeatureName[] = hasF16 ? ['shader-f16'] : [];
 
-  // Request maximum supported limits so WebSR minimizes tiling overhead
+  // Request the adapter's full supported limits directly (with fallback below if driver rejects)
   const requiredLimits: Record<string, number> = {};
   for (const key of REQUESTED_LIMIT_KEYS) {
     const val = (adapter.limits as any)[key];
     if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
-      // Cap maxBufferSize at 2 GB (Chromium stability limit on some drivers)
-      requiredLimits[key] = key === 'maxBufferSize'
-        ? Math.min(val, 2 * 1024 * 1024 * 1024 - 16)
-        : key === 'maxStorageBufferBindingSize'
-        ? Math.min(val, 1024 * 1024 * 1024)
-        : val;
+      requiredLimits[key] = val;
     }
   }
 
-  let device: GPUDevice;
+  let device: GPUDevice | null = null;
   try {
     device = await adapter.requestDevice({
       requiredFeatures,
       requiredLimits,
     });
   } catch {
-    // Fallback if driver rejects one of the aggressive limits
-    try {
-      device = await adapter.requestDevice({
-        requiredFeatures,
-        requiredLimits: {
-          maxStorageBufferBindingSize: Math.min(
-            adapter.limits.maxStorageBufferBindingSize,
-            512 * 1024 * 1024
-          ),
-          maxBufferSize: Math.min(
-            adapter.limits.maxBufferSize,
-            1024 * 1024 * 1024
-          ),
-        },
-      });
-    } catch {
+    // Step down gracefully if Chromium/driver rejects raw max limits
+    for (const [storageCap, bufferCap] of [
+      [2048 * 1024 * 1024, 2048 * 1024 * 1024 - 16],
+      [1024 * 1024 * 1024, 2048 * 1024 * 1024 - 16],
+      [512 * 1024 * 1024, 1024 * 1024 * 1024],
+    ]) {
+      try {
+        device = await adapter.requestDevice({
+          requiredFeatures,
+          requiredLimits: {
+            maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, storageCap),
+            maxBufferSize: Math.min(adapter.limits.maxBufferSize, bufferCap),
+          },
+        });
+        break;
+      } catch {
+        // try next cap
+      }
+    }
+    if (!device) {
       device = await adapter.requestDevice({ requiredFeatures });
     }
   }
